@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古文単語フック帳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@700&display=swap" rel="stylesheet">
+<style>
+/* 設計: 1カラム・スマホ優先。藍の墨色を基調に、赤=現代語訳、青=英単語（プリントと同じ約束）。 */
+:root{--paper:#edf0f4;--card:#fbfcfd;--ink:#1b2637;--muted:#5b6879;--line:#d2d9e2;--aka:#c0321e;--ao:#1d5cba;--btn:#24355f;--btn-fg:#fff;--ok:#2a7a57;--soft:#e1e7ef;
+--disp:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;--body:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#121721;--card:#1b2230;--ink:#e7ebf2;--muted:#9aa6b8;--line:#2f394a;--aka:#ff8f7a;--ao:#82b4ff;--btn:#c7d5f6;--btn-fg:#141b2b;--ok:#6fcf9f;--soft:#252e3e}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#121721;--card:#1b2230;--ink:#e7ebf2;--muted:#9aa6b8;--line:#2f394a;--aka:#ff8f7a;--ao:#82b4ff;--btn:#c7d5f6;--btn-fg:#141b2b;--ok:#6fcf9f;--soft:#252e3e}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.7}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ao);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-direction:column;gap:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-direction:column;gap:10px}
+h1{font-family:var(--disp);font-size:24px;margin:0;letter-spacing:.04em}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+nav button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 4px;font-weight:500}
+nav button[aria-current="page"]{background:var(--btn);color:var(--btn-fg);border-color:var(--btn)}
+</style>
+<header>
+  <h1>古文単語フック帳</h1>
+  <nav aria-label="画面の切り替え">
+    <button type="button" data-go="home" aria-current="page">ホーム</button>
+    <button type="button" data-go="cards">カード</button>
+    <button type="button" data-go="quiz">クイズ</button>
+    <button type="button" data-go="list">一覧</button>
+  </nav>
+</header>
+
+<style>
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.big{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.big small{font-size:16px;font-weight:500;color:var(--muted)}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--soft)}
+.bar i{display:block;height:100%}
+.bar .b-ok{background:var(--ok)}.bar .b-mid{background:var(--ao);opacity:.55}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
+.legend b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lab{font-size:13px;color:var(--muted);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:5px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--btn);color:var(--btn-fg);border-color:var(--btn)}
+.chip .done{color:var(--ok);font-weight:700;margin-left:4px}
+.chip[aria-pressed="true"] .done{color:inherit}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.go{flex:1 1 180px;border:0;border-radius:10px;background:var(--btn);color:var(--btn-fg);padding:14px 12px;font-weight:700;font-size:17px;text-align:center}
+.go.alt{background:transparent;color:var(--ink);border:2px solid var(--btn)}
+.go span{display:block;font-size:13px;font-weight:400;opacity:.85}
+.plain{border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 12px;font-size:14px}
+.key{font-size:14px;margin:0}
+.aka{color:var(--aka);font-weight:700}.ao{color:var(--ao);font-weight:700}
+</style>
+<section id="v-home">
+  <div class="panel">
+    <div class="big"><span id="h-ok">0</span> <small>／ <span id="h-all">75</span> 語を覚えた</small></div>
+    <div class="bar" id="h-bar" aria-hidden="true"></div>
+    <div class="legend" id="h-legend"></div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <div class="lab">テスト範囲（番号）</div>
+    <div class="chips" id="h-ranges"></div>
+    <div class="lab">1回の量</div>
+    <div class="chips" id="h-size">
+      <button type="button" class="chip" data-size="5">5語</button>
+      <button type="button" class="chip" data-size="10">10語</button>
+    </div>
+    <div class="row">
+      <button type="button" class="go" data-start="cards">カードで覚える<span>古語 → 英語ヒント → 訳</span></button>
+      <button type="button" class="go alt" data-start="quiz">4択クイズ<span>英語から古語を当てる問題も出る</span></button>
+    </div>
+    <p class="key"><span class="aka">赤字</span>は現代語訳、<span class="ao">青字</span>は一番近い英単語。苦手な語とまだ見ていない語から先に出ます。</p>
+  </div>
+  <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <button type="button" class="plain" id="h-reset">記録を消す</button>
+  </div>
+</section>
+
+<style>
+.dots{display:flex;gap:5px}
+.dots i{flex:1;height:6px;border-radius:3px;background:var(--soft)}
+.dots i.d{background:var(--btn)}.dots i.c{background:var(--ao)}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.head{font-family:var(--disp);font-size:44px;line-height:1.3;text-align:center;margin:8px 0 0;overflow-wrap:anywhere}
+.head.sm{font-size:30px}
+.sub{text-align:center;font-size:13px;color:var(--muted);margin:0}
+.hint{text-align:center;font-size:20px}
+.det{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.ms{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ms li{display:grid;grid-template-columns:1.6em 1fr;gap:0 2px}
+.ms .j{color:var(--aka);font-weight:700}
+.ms .e{grid-column:2;color:var(--ao);font-weight:700}
+.ms .e small,.near small{font-weight:400;color:var(--muted)}
+.blk{font-size:14.5px;margin:0}
+.blk b{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 6px;margin-right:6px;color:var(--muted);font-weight:500}
+.near{color:var(--ao)}
+.rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rate button{border:2px solid var(--line);background:var(--card);border-radius:10px;padding:12px 4px;font-weight:700}
+.rate .r0{border-color:var(--aka);color:var(--aka)}.rate .r2{border-color:var(--ok);color:var(--ok)}
+.end{text-align:center}
+.end h2{font-family:var(--disp);margin:0;font-size:26px}
+</style>
+<section id="v-cards" hidden><div class="panel" id="card-stage"></div></section>
+
+<style>
+.q{font-size:14px;color:var(--muted);text-align:center;margin:0}
+.qen{color:var(--ao);font-weight:700;font-size:24px;text-align:center;line-height:1.4;margin:6px 0 0}
+.qen small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.qja{color:var(--aka);font-weight:700;font-size:20px;text-align:center;margin:6px 0 0}
+.opts{display:grid;gap:8px}
+.opts button{display:grid;grid-template-columns:1.6em 1fr;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:10px;padding:11px 12px;font-weight:500}
+.opts button .k{color:var(--muted);font-variant-numeric:tabular-nums}
+.opts.kw button{font-family:var(--disp);font-size:21px}
+.opts button.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.opts button.wrong{border-color:var(--aka);background:color-mix(in srgb,var(--aka) 12%,var(--card))}
+.opts button:disabled{cursor:default;color:var(--ink)}
+.verdict{font-weight:700;font-size:18px;margin:0}
+.verdict.y{color:var(--ok)}.verdict.n{color:var(--aka)}
+</style>
+<section id="v-quiz" hidden>
+  <div class="chips" id="q-types" style="margin-bottom:12px">
+    <button type="button" class="chip" data-qt="mix">ミックス</button>
+    <button type="button" class="chip" data-qt="jm">古語 → 訳</button>
+    <button type="button" class="chip" data-qt="ek">英語 → 古語</button>
+    <button type="button" class="chip" data-qt="mk">訳 → 古語</button>
+  </div>
+  <div class="panel" id="quiz-stage"></div>
+</section>
+
+<style>
+#l-q{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px}
+#l-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+#l-list details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+#l-list summary{display:grid;grid-template-columns:2.6em auto 1fr auto;gap:8px;align-items:baseline;padding:10px 0;cursor:pointer;list-style:none}
+#l-list summary::-webkit-details-marker{display:none}
+#l-list .n{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#l-list .w{font-family:var(--disp);font-size:19px}
+#l-list .g{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#l-list .st{font-size:12px;border-radius:999px;padding:0 8px;border:1px solid var(--line);color:var(--muted)}
+#l-list .st.s2{border-color:var(--ok);color:var(--ok)}#l-list .st.s1{border-color:var(--ao);color:var(--ao)}
+#l-list .det{margin-bottom:12px}
+</style>
+<section id="v-list" hidden>
+  <label class="lab" for="l-q">古語・訳・英単語でさがす</label>
+  <input id="l-q" type="search" placeholder="例：おぼえ　favor　評判" autocomplete="off">
+  <div id="l-list"></div>
+</section>
+
+</div>
+<script>
+const R=[[111,119],[120,127],[128,137],[138,147],[148,157],[158,169],[170,176],[177,185],[191,195]];
+const CG=[[127,128,142],[119,120,122],[132,134,135,136],[179,183],[191,193],[114,195],[112,146],[172,173],[151,153,155,158,177,178,184]];
+// n番号 w見出し s補足 note注記 nk訳→古語に出さない m[訳,[[英,説明]]] near近い2語 rel英語の関係 bg語の背景
+const W=[
+{n:111,w:"ことわり",note:"原稿表記「ことはり」",m:[["道理（物事の筋道）",[["reason","道理・筋道"]]]],near:[["logic","考えの筋道"],["rule","守るべき決まり"]],bg:"漢字は「理」。物事を分けて考え、なぜそうなるかを説明できる筋道を指す。"},
+{n:112,w:"ためし",m:[["例（先例・手本）",[["example","引き合いに出す例"]]],["語り草（話の種）",[["topic","よく話題に上るもの"]]]],near:[["model","まねる手本"],["case","実際の一例"]],rel:"手本として引くのが example。その出来事が話の種になれば、会話の topic になる。",bg:"「例」と書く。後の人が引き合いに出す出来事は、繰り返し語られる話の種にもなる。"},
+{n:113,w:"わざ",m:[["仏事（法事）",[["ceremony","法事などの儀式"]]],["〔形式名詞〕こと（行い）",[["act","人の行い"]]]],near:[["service","礼拝・追悼の式"],["event","広く催しや行事"]],rel:"お祈りも一つの act（行い）。定められた行いを儀式として行うと ceremony になる。",bg:"人が行うことを広く「わざ」と呼ぶ。人の死後に営む「後のわざ」は葬儀や法要のこと。"},
+{n:114,w:"おぼえ",nk:1,m:[["評判（人望）",[["reputation","世間での評判"]]],["「御おぼえ」の形で、寵愛（特にかわいがられること）",[["favor","特別な引き立て"]]]],near:[["fame","広く知られる名声"],["respect","人に抱く敬意"]],rel:"reputation は周囲に広まった評価。favor は、ある相手が自分に寄せる特別な好意や引き立て。",bg:"世の人にどう思われるかが「評判」。帝にとくによく思われていれば「寵愛」。"},
+{n:115,w:"ここち",m:[["気持ち（感じ）",[["feeling","心身に覚える感じ"]]],["病気・体調",[["illness","病気"],["condition","体の具合"]]]],near:[["mood","その時の気分"],["emotion","喜びや怒りなどの感情"]],rel:"feeling は feel（感じる）、illness は ill（病気の）からできた名詞。condition は体の状態。feel＋形容詞なら、feel sad は「悲しい」、feel sick は「具合が悪い」。feel cold は「寒く感じる」、have a cold は「風邪をひいている」。",bg:"「ここち」は心身の感じ。心に目を向ければ「気持ち」、体の具合に目を向ければ「体調」、そこから「病気」も指す。"},
+{n:116,w:"うつつ",m:[["現実",[["reality","夢に対する現実"]]],["正気",[["senses","正気・正常な判断力"]]]],near:[["fact","確かめられる事実"],["truth","偽りのない真実"]],rel:"reality は外の現実。senses はそれを受け止める人の正気で、come to one’s senses は「正気に戻る」。",bg:"夢と対になる言葉。目覚めて見ている世界なら「現実」、目覚めた人の意識なら「正気」。"},
+{n:117,w:"つとめて",m:[["早朝",[["dawn","早朝のうち特に夜明けごろ"]]],["翌朝",[["morning","前夜に続く朝"]]]],near:[["sunrise","太陽が昇る時"],["daylight","昼の明るさ"]],rel:"dawn は夜が明ける時、the next morning は翌日の朝。dawn と daylight の day は「日」を表す同じ古い語に由来する。",bg:"『枕草子』の「冬はつとめて」は冬の早朝。前夜の出来事に続く「つとめて」は翌朝。"},
+{n:118,w:"つごもり",note:"推定見出し（原稿表記は「わざ」。解答「月末」から推定）",m:[["月末（月の下旬、または晦日＝月の最終日）",[["end","月の終わりの「末」"]]]],near:[["close","会期などの終わり"],["finish","競走・作業の終わり"]],bg:"旧暦の月末には月が見えにくくなる。「つごもり」は、この「月隠り」に結びつく。"},
+{n:119,w:"ついで",m:[["物事の順序（順番）",[["order","物事の順序"]]],["機会（折）",[["chance","何かをする機会"]]]],near:[["turn","人に回ってくる番"],["series","ひと続きのもの"]],rel:"発表の order（順番）が決まり、自分の番が来ると、話せる chance（機会）が生まれる。",bg:"順に続くものが「ついで」。別の用事に続けて何かができるときは「よい機会」になる。"},
+{n:120,w:"たより",m:[["頼れるもの（よりどころ）",[["support","頼りになる支え"]]],["縁故（つて）",[["connection","頼りになる人との縁"]]],["便宜（手段）",[["means","目的を果たす手段"]]],["機会（ついで）",[["chance","何かをする機会"]]]],near:[["help","人の手助け"],["aid","困った時の援助"]],rel:"support は支えそのもの。connection は頼れる人とのつて、means は目的を果たす手段、chance はそれを使える機会。",bg:"人や物をよりどころにする語。人とのつながりなら「つて」、物事を進める助けなら「手段」。"},
+{n:121,w:"こころざし",m:[["相手に寄せる愛情（誠意）",[["love","相手に寄せる愛情"]]],["贈り物（謝礼）",[["gift","感謝を表す贈り物"]]]],near:[["care","相手を気遣う心"],["kindness","人への親切心"]],rel:"love は相手を大切に思う気持ち。その気持ちを品物で表せば gift。a gift of love は「愛情のこもった贈り物」。",bg:"相手に向けた気持ちを、品物に託す。その品物も「こころざし」と呼ぶ。"},
+{n:122,w:"よし",m:[["縁（関係・いわれ）",[["link","人や物事を結ぶ縁"]]],["方法（手段）",[["method","目的を果たす方法"]]],["由緒・風情（品）",[["history","来歴・由緒"],["grace","上品な趣"]]],["事情（旨・こと）",[["situation","物事の事情"]]],["そぶり（様子）",[["manner","外に見える振る舞い"]]]],near:[["tie","人と人とのきずな"],["relation","物事の間の関係"]],rel:"link は人や物との結びつき、history は過去からの来歴。situation に合う method を選ぶ。grace は manner に表れる品のよさ。",bg:"「由」は物事のよりどころ。人と人を結ぶものなら「縁」、ある結果に至る道筋なら「方法」。"},
+{n:123,w:"よろづ",m:[["さまざまなこと（あらゆること）",[["everything","あらゆる物事"]]],["〔副詞〕すべて（万事につけて）",[["all","すべて・余すところなく"]]]],near:[["each","一つずつ見た全部"],["many","数が多い"]],rel:"everything は個々の物事のすべて、all は全体。every は、古英語で「常に」と「一つ一つ（each）」に当たる語が結び付いた形。",bg:"「万」と書き、数の一万を表す。そこから、数えきれないほど多くのものや、そのすべてを指す。"},
+{n:124,w:"て",note:"「腕前・手段・手傷」以外の意味",m:[["筆跡（書・文字）",[["handwriting","その人の筆跡"]]],["演奏法（曲）",[["technique","楽器の弾き方"],["tune","演奏する曲"]]]],near:[["writing","書かれた文字・文章"],["signature","本人の署名"]],rel:"手で書いた字が handwriting（hand＋writing）。楽器を弾く手の技が technique で、その技で奏でる曲が tune。",bg:"手を動かした跡は「筆跡」。琴を弾くときの手の動きなら「演奏法」を表す。"},
+{n:125,w:"ざえ",m:[["学問（特に漢学の学識）・音楽の才能",[["learning","学問で得た教養"],["talent","音楽などの才能"]]]],near:[["knowledge","蓄えた知識"],["skill","練習で得た技量"]],rel:"learning は学んで蓄えた教養、talent は力を発揮できる素質。a talent for music は「音楽の才能」。",bg:"「才」と書く。平安時代の「ざえ」には、漢字や漢詩・漢文に通じているという意味があった。"},
+{n:126,w:"おのづから",m:[["自然に（ひとりでに）",[["naturally","自然に"]]],["偶然に（たまたま）",[["accidentally","偶然に・意図せず"]]],["〔仮定・推量を伴って〕万一（ひょっとすると）",[["perhaps","ひょっとすると"]]]],near:[["automatically","自動的に"],["probably","おそらく"]],rel:"naturally と accidentally の -ly は形容詞を副詞にする。前者は自然な成り行き、後者は偶然。perhaps は話し手の推測を示す。",bg:"人の手を加えずに起これば「自然に」、人の予期しないことが起これば「たまたま」。"},
+{n:127,w:"すなはち",m:[["すぐに（そのまま、間を置かずに）",[["immediately","すぐさま"]]]],near:[["soon","まもなく"],["quickly","すばやく"]],bg:"もとは「その時」を指す名詞。その時にすぐ行うことから、副詞にもなった。"},
+{n:128,w:"とく",m:[["早く（すぐに）",[["early","早い時点で"]]],["すでに（とっくに）",[["already","もう・すでに"]]]],near:[["quickly","動作が速く"],["soon","まもなく"]],rel:"arrive early は「早く着く」、already there は「もうそこにいる」。到着の時刻と、今どうなっているかの違い。",bg:"「疾し（早い）」の連用形。今の「とっくに」の「とっく」も、この「とく」の音が変わったもの。"},
+{n:129,w:"いつしか",m:[["早く～したい・早く～してほしい",[["eager","早く実現してほしい気持ち"]]],["早くも",[["already","予想より早く、もう"]]]],near:[["early","早い時期に"],["soon","まもなく"]],rel:"eager to start は「早く始めたい」という気持ち。already started は「もう始まった」という事実。",bg:"「いつ」に強調の「し」と疑問の「か」が付いた形。「いつだろう」と待ち望む。"},
+{n:130,w:"なべて",m:[["総じて（おしなべて）",[["generally","全般的に"]]],["普通（並）",[["ordinary","普通の・並の"]]]],near:[["usually","たいていは"],["normally","普段の状態では"]],rel:"generally speaking は「全体として言えば」と話をまとめる言い方。an ordinary day は「特別なことのない一日」。",bg:"古い動詞「並ぶ（なぶ）」に「て」が付いた形。ひと並びにまとめて見れば「全体として」。"},
+{n:131,w:"いとど",m:[["いっそう（ますます）",[["more","いっそう"]]]],near:[["even","比較級をさらに強める"],["very","程度の高さを強める"]],bg:"「いと（たいそう）」を重ねた「いといと」が変化したという説がある。"},
+{n:132,w:"かく",m:[["このように",[["thus","このように"]]]],near:[["so","そう・そのように"],["similarly","同じようなやり方で"]],bg:"「かくして」の「かく」。前に述べた内容や目の前の様子を「こう」と指す。"},
+{n:133,w:"とかく",m:[["あれこれと（何やかやと）",[["various","あれこれの・さまざまな"]]]],near:[["different","それぞれ異なる"],["several","いくつかの"]],bg:"「と（あのように）」と「かく（このように）」を合わせた語。「兎角」は当て字。"},
+{n:134,w:"しか",m:[["そのように（そう）",[["so","そのように"]]]],near:[["thus","こうして"],["similarly","同じように"]],bg:"「しか」に「あり」が続くと「しかり（然り）」になる。「そうである」の意。"},
+{n:135,w:"さ",m:[["そう（そのように）",[["so","そう・そのとおり"]]]],near:[["such","そのような"],["thus","このように"]],rel:"such のもとになった語は、so の祖先と「形」を意味する語の組み合わせ。「そういう形の」が「そのような」になった。",bg:"「さもありなん」の「さ」。「そういうこともあるだろう」と相手の話を受ける。"},
+{n:136,w:"さばかり",m:[["その程度・それほど",[["that","それほど。that far で「そこまで」"]]],["非常に（たいそう）",[["very","非常に"]]]],near:[["so","程度を強める"],["really","本当に・とても"]],rel:"that far は「それほど遠く」と程度を指す。very far は「とても遠く」とその程度を強める。",bg:"「さ」は「そう」、「ばかり」は程度。「さばかりの人」なら「それほどの人」と読める。"},
+{n:137,w:"さながら",m:[["そのまま（もとのまま）",[["same","以前と同じ状態の"]]],["全部（すべて）",[["all","残らずすべて"]]]],near:[["whole","丸ごとの"],["complete","欠けた所のない"]],rel:"keep it the same は「それを元のままにしておく」。keep it all は「それを全部取っておく」。状態と量の違い。",bg:"「さ（そう）」に「ながら」が付く。状態を保てば「そのまま」、欠けずにそろえば「全部」。"},
+{n:138,w:"つゆ～打消",m:[["少しも～ない（まったく～ない）",[["any","not any で「少しも～ない」"]]]],near:[["hardly","ほとんど～ない"],["never","一度も～ない"]],bg:"「露」はほんのわずかなもののたとえ。「つゆ知らず」は「露一滴ほども知らない」の意。"},
+{n:139,w:"よも～じ",m:[["まさか～ないだろう（よもや～まい）",[["unlikely","起こりそうもない"]]]],near:[["doubt","本当かと疑う"],["impossible","起こりえない"]],bg:"「じ」は打消の推量。「よも」が前に来ると、起こりそうにないという判断を強める。"},
+{n:140,w:"なかなか",m:[["かえって（むしろ）",[["rather","むしろ"]]]],near:[["instead","その代わりに"],["actually","実際には"]],bg:"「中」を重ねた語。中途半端にするくらいなら「むしろ」しないほうがよい、という場面で使う。"},
+{n:141,w:"さすがに",m:[["そうはいってもやはり",[["still","それでもやはり"]]]],near:[["however","しかし"],["yet","それなのに"]],bg:"古い形「しかすがに」は、前の事実を認めつつ、予想と違うことを続ける。そこから「それでも」。"},
+{n:142,w:"かつ",m:[["一方では",[["meanwhile","同時に、他方では"]]],["すぐに（次から次へと）",[["immediately","間を置かずに"]]]],near:[["soon","まもなく"],["quickly","動作が速く"]],rel:"meanwhile と immediately は、ラテン語 medius（中間）に由来する。「その間に」と「間を置かずに」に意味が分かれた。",bg:"『方丈記』の「かつ消えかつ結びて」は、水の泡が一方で消え、他方で生じる様子。"},
+{n:143,w:"など／などか",m:[["〔疑問〕どうして～か",[["why","理由を問う"]]],["〔反語〕どうして～か、いや～ない",[["how","How could …? で「どうして～できよう」"]]]],near:[["reason","なぜかを説明する理由"],["cause","出来事を起こした原因"]],rel:"why と how は同じ古い疑問語の語根に由来する。why は理由を問い、How could …? は可能かどうかを問い返す。",bg:"「などか」は疑問の副詞「など」に係助詞「か」が付いた形。反語では問いに否定を込める。"},
+{n:144,w:"なでふ／なんでふ",m:[["〔疑問〕どうして～か",[["why","理由を問う"]]],["〔反語〕どうして～か、いや～ない",[["how","How could …? で「どうして～できよう」"]]]],near:[["really","本当に、と疑う"],["reason","問われている理由"]],rel:"why と how は同じ語源をもつ疑問の語。Why go? は理由を問い、How could I go? は文脈によって「行けるものか」となる。",bg:"「何といふ」が縮まった形。理由を問うほか、そんなはずはないという反語にも使う。"},
+{n:145,w:"ありし／ありつる",nk:1,m:[["「ありし」かつての（以前の）",[["former","かつての"]]],["「ありつる」さっきの（先ほどの）",[["recent","少し前の"]]]],near:[["past","過ぎ去った"],["earlier","今より前の"]],rel:"former は「今はもう違う」こと、recent は「今から近い」ことに注目する。former は「最初・前」を表す古い語に由来。",bg:"「し」は過去の助動詞「き」、「つる」は完了の助動詞「つ」の連体形。後者は直前の出来事を指せる。"},
+{n:146,w:"れいの",m:[["用言にかかると「いつものように」",[["normally","ふだんどおりに"]]],["体言にかかると「いつもの」",[["usual","いつもの"]]]],near:[["regular","規則的な"],["common","よく見られる"]],rel:"normally は normal に副詞の -ly が付いた形。usual は名詞を修飾し、as usual で「いつものように」になる。",bg:"「例」は以前にもあったこと。前と同じことを繰り返すので「いつもの」と訳せる。"},
+{n:147,w:"おとにきく",m:[["うわさに聞く（人づてに聞く）",[["hear","人づてに聞く"]]],["評判が高い（有名だ）",[["famous","名高い"]]]],near:[["popular","人気がある"],["respected","尊敬されている"]],rel:"hear a rumor は「うわさを聞く」。広くうわさに聞く人は famous。famous の語源のラテン語 fama も「うわさ・評判」を表す。",bg:"「音」には「うわさ」の意味がある。「音に聞く人」なら、人づてに評判を聞くほど有名な人。"},
+{n:148,w:"いかがせむ／いかがはせむ",m:[["〔疑問〕どうしようか",[["what","何をすべきかを問う"]]],["〔反語〕どうしようもない",[["helpless","どうにもできない"]]]],near:[["hopeless","望みがない"],["stuck","行き詰まっている"]],rel:"What can I do? は取れる行動を尋ねる。I feel helpless. は「なすすべがない」。helpless と hopeless の -less は「～のない」。",bg:"「せ」は「す」（する）の未然形。「どうしようか」と問うても、取れる手がなければ反語。"},
+{n:149,w:"さるべき",m:[["（そうするのが）適当な、ふさわしい",[["suitable","ふさわしい"]]],["そうなるはずの（そうなる運命の）",[["certain","そうなると決まった"]]],["立派な（それ相応の）",[["fine","質がよく立派な"]]]],near:[["proper","決まりにかなう"],["right","その場に合う"]],rel:"suitable は目的に「合う」（suit）こと、certain は結果の確かさ、fine は質の高さを表す。",bg:"「さる」は「そうである」、「べき」は「べし」の連体形。「当然そうなる」なら運命を表す。"},
+{n:150,w:"いざたまへ",m:[["さあ、（一緒に）いらっしゃい。さあ、どうぞ",[["come","一緒に来るよう誘う"]]]],near:[["join","仲間に加わる"],["follow","あとについて行く"]],bg:"「いざ」は誘いの声。「行く・来る」に当たる動詞を省き、尊敬の「たまへ」を添えた形。"},
+{n:151,w:"おほす",m:[["おっしゃる（「言ふ」の尊敬語）",[["say","言う"]]]],near:[["tell","人に伝える"],["order","命じる"]],bg:"「仰す」の連用形が「仰せ」。「仰せのとおり」の「仰せ」は、目上の人が言ったこと。"},
+{n:152,w:"きこしめす",m:[["お聞きになる（「聞く」の尊敬語）",[["hear","聞く"]]],["召し上がる（「食ふ」「飲む」の尊敬語）",[["eat","食べる"],["drink","飲む"]]]],near:[["listen","耳を傾ける"],["catch","言葉を聞き取る"]],rel:"同じ人の動作を、英語は対象で区別する。話なら hear、食べ物なら eat、飲み物なら drink。",bg:"「きこす」に「めす」が重なった敬語。話が対象なら「聞く」、酒なら「飲む」。"},
+{n:153,w:"のたまふ／のたまはす",m:[["おっしゃる（「言ふ」の尊敬語）",[["say","言う"]]]],near:[["state","はっきり述べる"],["announce","公に知らせる"]],bg:"「宣る（告げる）」に「給ふ」が付き、「のりたまふ」から「のたまふ」へ音が変わった。"},
+{n:154,w:"ごらんず",m:[["ご覧になる（「見る」の尊敬語）",[["see","見る"]]]],near:[["look","目を向ける"],["watch","注意して見続ける"]],bg:"「御覧」に「す」が付いて濁った「ず」は動詞の一部。「御覧じて」は「ご覧になって」。"},
+{n:155,w:"まうす",m:[["申し上げる（「言ふ」の謙譲語）",[["tell","相手に伝える"]]],["お～申し上げる・お～する（謙譲の補助動詞）",[["humble","へりくだった態度"]]]],near:[["report","事情を報告する"],["mention","話の中で触れる"]],rel:"tell は相手に伝える動作。humble はその伝え方や、他の動作にも表れるへりくだった態度。",bg:"「まうす」は今の「申す」。動詞の後では「言う」の意味が薄れ、その動作の相手を立てる。"},
+{n:156,w:"おはす／おはします",m:[["いらっしゃる（「あり」「をり」の尊敬語）",[["be","そこにいる"]]],["いらっしゃる（「行く」「来」の尊敬語）",[["go","行く"],["come","来る"]]],["～ていらっしゃる（尊敬の補助動詞）",[["be","進行形の助動詞"]]]],near:[["stay","そこにとどまる"],["remain","その場に残る"]],rel:"be はその場にいること。go と come は移動を表し、come は話し手や聞き手の方への動き。be＋-ing は進行を表す。",bg:"「おはします」は「おはす」より敬意が高い。居場所の話か、移動の話かで訳し分ける。"},
+{n:157,w:"おぼす／おぼしめす",m:[["お思いになる（「思ふ」の尊敬語）",[["think","思う"]]]],near:[["consider","よく考える"],["believe","本当だと思う"]],bg:"「おもほしめす」の音が変わって「おぼしめす」に。「おぼす」よりも敬意が高い。"},
+{n:158,w:"きこゆ／きこえさす",m:[["申し上げる・手紙を差し上げる（「言ふ」の謙譲語）",[["tell","口頭で伝える"],["write","手紙で伝える"]]],["お～申し上げる・お～する（謙譲の補助動詞）",[["humble","へりくだった態度"]]]],near:[["inform","情報を知らせる"],["mention","話の中で触れる"]],rel:"口頭なら tell、手紙なら write。humble は、どちらの行為にも添えられるへりくだった態度。",bg:"「きこえさす」はもと、人を介して申し上げる言い方。やがて相手に直接申し上げるときにも使われた。"},
+{n:159,w:"たまふ",s:"四段活用",m:[["お与えになる・くださる（「与ふ」の尊敬語）",[["give","与える"]]],["お～になる・なさる・～てくださる（尊敬の補助動詞）",[["respect","動作主に示す敬意"]]]],near:[["offer","差し出す"],["hand","手渡す"]],rel:"give は物を与える動作。補助動詞の用法に添えた respect は、その動作をする人に向けた敬意を表す。",bg:"「賜ふ」は目上の人が物を与えること。動詞に添えると、その動作をする人を高める。"},
+{n:160,w:"たまふ",s:"下二段活用",m:[["～ております・～させていただく（謙譲の補助動詞）",[["humble","へりくだった話し手の態度"]]]],near:[["modest","自分を控えめに示す"],["polite","礼儀正しい"]],bg:"手紙や会話で、自分の動作をへりくだって言う。「思ひたまふる」は「私が思っております」。"},
+{n:166,w:"めす",m:[["お呼び寄せになる・お取り寄せになる〔尊敬〕",[["call","人を呼ぶ"],["order","品を取り寄せる"]]],["召し上がる（食ふ・飲む）〔尊敬〕",[["eat","食べる"],["drink","飲む"]]],["お召しになる（着る）〔尊敬〕",[["wear","着る"]]],["お乗りになる〔尊敬〕",[["ride","乗る"]]]],near:[["invite","招待する"],["bring","物を持ってくる"]],rel:"人なら call、品なら order で呼び寄せる。その後の動作は物によって eat、drink、wear、ride と変わる。",bg:"貴人が物を取り寄せ、その物を使う場面に注目。食物なら「召し上がる」、衣服なら「お召しになる」。"},
+{n:167,w:"まうづ",m:[["参上する・伺う（行く）〔謙譲〕",[["visit","人を訪ねる"]]],["寺社に参詣する・お参りする〔謙譲〕",[["pray","お参りして祈る"]]]],near:[["approach","近づく"],["enter","中へ入る"]],rel:"visit a shrine to pray は「祈るために神社を訪れる」。visit は訪問という行動、pray はそこでの目的を表す。",bg:"「まゐいづ（参出づ）」が縮まった語。今も「初詣」の「詣」に、寺社を訪ねる意味が残る。"},
+{n:168,w:"まゐる",m:[["参上する（行く・来る）〔謙譲〕",[["go","参上する・行く"],["come","こちらに参上する"]]],["差し上げる（与ふ）〔謙譲〕",[["give","与える"]]],["して差し上げる（す）〔謙譲〕",[["do","相手のためにする"]]],["召し上がる（食ふ・飲む）〔尊敬〕",[["eat","食べる"],["drink","飲む"]]]],near:[["taste","味をみる"],["bite","かじる"]],rel:"客は go / come で訪れる。迎える側が贈るのは give、相手のためにするのは do。食卓で客がするのは eat / drink。",bg:"食事の場で、家来が酒を「まゐる」なら差し上げる。貴人が酒を「まゐる」なら召し上がる。"},
+{n:169,w:"さぶらふ",m:[["お仕えする・伺候する（あり・をり）〔謙譲〕",[["serve","そばで仕える"]]],["あります・おります・ございます〔丁寧〕",[["be","ある・いる"]]],["～（ござい）ます・～です〔丁寧の補助動詞〕",[["polite","丁寧な態度"]]]],near:[["assist","仕事を手伝う"],["support","支える"]],rel:"be there to serve は「仕えるためにそこにいる」。be は存在、serve は役目、polite は話し方の丁寧さを示す。",bg:"もとは貴人のそばに控えること。連用形「さぶらひ」は、そばに仕える人を指し、後の「さむらい」になる。"},
+{n:170,w:"まゐらす",m:[["差し上げる（与ふ）〔謙譲〕",[["give","与える"]]],["お～申し上げる・お～する〔謙譲の補助動詞〕",[["humble","へりくだる態度"]]]],near:[["offer","差し出す"],["present","改まって贈る"]],rel:"give a gift は贈る動作。humble は、贈り手が自分を控えめに示す態度にも使える。",bg:"物を「差し上げる」ほか、動詞に付くと、その行為を相手にして差し上げる気持ちを添える。"},
+{n:171,w:"つかはす",m:[["おやりになる・お遣わしになる（遣る）〔尊敬〕",[["send","人を遣わす"]]],["お与えになる・お贈りになる〔尊敬〕",[["give","品を与える"]]],["贈る・行かせる・やる〔敬意なし〕",[["send","人や物を送る"],["give","与える"]]]],near:[["deliver","届ける"],["offer","差し出す"]],rel:"同じ贈り物でも send a gift は相手に向けて送ること、give a gift は相手に贈って渡すことに注目する。",bg:"人を遣わすなら使いを送ること、品を遣わすなら贈ること。どちらも自分の側から相手の側に向かう。"},
+{n:172,w:"まかづ",m:[["退出する・おいとまする（出づ）〔謙譲〕",[["leave","その場を去る"]]],["出かけます・参ります（行く）〔丁寧〕",[["go","出かける"]]]],near:[["exit","外へ出る"],["depart","出発する"]],rel:"leave home と go to school は同じ通学の場面。leave の後には出発点、go to の後には行き先を置く。",bg:"「まかりいづ（罷り出づ）」を縮めた語。「出づ」が表すとおり、貴人の前から退出する。"},
+{n:173,w:"まかる",m:[["退出する・おいとまする（出づ）〔謙譲〕",[["leave","その場を去る"]]],["参ります・出かけます（行く）〔丁寧〕",[["go","出かける"]]],["～申す・～ます〔複合語で謙譲・丁寧〕",[["humble","へりくだる態度"],["polite","丁寧な言い方"]]]],near:[["depart","出発する"],["exit","外へ出る"]],rel:"leave は出発点を離れること、go は行き先に向かうこと。humble はへりくだる態度、polite は相手への礼儀。",bg:"貴人のもとへ向かうのが「まゐる」、そこを辞して離れるのが「まかる」。出発点にいる人を敬う。"},
+{n:174,w:"あそばす",m:[["演奏なさる・詩歌をお詠みになる〔尊敬〕",[["play","楽器を演奏する"],["compose","詩歌を作る"]]],["～なさる（身分の高い人の行為一般）〔尊敬〕",[["do","広く何かをする"]]]],near:[["perform","人前で演じる"],["write","文章や詩を書く"]],rel:"一つの曲でも、作るときは compose、演奏するときは play。do は両方を含む広い「する」。",bg:"昔の「あそび」には管弦や詩歌も含まれた。「あそぶ」＋尊敬の「す」から、広く「なさる」の意にもなった。"},
+{n:175,w:"つかうまつる",m:[["お仕え申し上げる（仕ふ）〔謙譲〕",[["serve","人に仕える"]]],["して差し上げる・いたす（「す」の謙譲語）",[["do","自分が何かをする"]]],["～申し上げる・お～する〔謙譲の補助動詞〕",[["humble","へりくだる態度"]]]],near:[["obey","命令に従う"],["assist","手伝う"]],rel:"do は行為一般。誰かのために働き、仕えるなら serve。その行為を述べる人のへりくだった態度が humble。",bg:"「仕へ奉る（つかへまつる）」が変化した語。目上の人に仕えることから、その人のために何かをする意味にも使う。"},
+{n:176,w:"みゆき",s:"行幸・行啓・御幸",m:[["行幸＝天皇のお出かけ",[["visit","訪問"]]],["行啓＝皇后・皇太子などのお出かけ",[["visit","訪問"]]],["御幸＝上皇・法皇・女院のお出かけ",[["visit","訪問"]]]],near:[["trip","目的地への旅"],["tour","各地を巡る旅"]],rel:"英語はいずれも visit。the emperor’s visit のように、誰のお出かけかを加えて区別する。",bg:"敬意の「み（御）」と「ゆき（行き）」を合わせた語。出かける人によって漢字を書き分ける。"},
+{n:177,w:"そうす",m:[["天皇・上皇に申し上げる、奏上する（「言ふ」の謙譲語）",[["report","改まって報告する"]]]],near:[["tell","相手に伝える"],["explain","詳しく説明する"]],bg:"「奏」の字は両手で物を差し出す姿に由来し、天皇に言葉を差し上げる意味でも使う。"},
+{n:178,w:"けいす",m:[["皇后・皇太子に申し上げる（「言ふ」の謙譲語）",[["tell","相手に告げる"]]]],near:[["inform","情報を知らせる"],["say","言葉を口にする"]],bg:"「啓」には「申し上げる」の意味がある。手紙の「拝啓」も「謹んで申し上げます」の意。"},
+{n:179,w:"しろしめす",m:[["ご存じである、知っていらっしゃる（「知る」の尊敬語）",[["know","知っている"]]],["お治めになる、領有なさる（「領る」の尊敬語）",[["rule","国を治める"],["own","領地を所有する"]]]],near:[["understand","意味を理解する"],["recognize","見てそれと分かる"]],rel:"know は知識、rule は統治、own は所有を表す。know と比較語の recognize は「知る」を表す古い語根が共通。",bg:"古い形は「しらしめす」。事情を目的語にすれば「ご存じだ」、国なら「お治めになる」と訳す。"},
+{n:180,w:"おほとのごもる",m:[["お休みになる（「寝（ぬ）」「寝ぬ（いぬ）」の尊敬語）",[["sleep","眠る"]]]],near:[["rest","体を休める"],["nap","短く眠る"]],bg:"「大殿」はここでは寝殿のこと。高貴な人が寝所にこもる姿から、就寝を敬って表す。"},
+{n:181,w:"あくがる",m:[["さまよい出る",[["wander","あてもなく歩く"]]],["（魂が）宙にさまよう",[["drift","空中を漂う"]]],["（心が）うわの空になる",[["distracted","気がそれた状態の"]]]],near:[["walk","歩いて進む"],["float","空中や水面に浮かぶ"]],rel:"wander はあてもなく動く、drift は流れに任せて漂う。My mind wanders. は注意がそれる動き、distracted はその状態を表す。",bg:"魂が体を離れると考えた時代の語。心を奪われる意味が、現代の「あこがれる」につながる。"},
+{n:182,w:"やすらふ",m:[["立ち止まる、とどまる",[["pause","一時立ち止まる"],["stay","その場にとどまる"]]],["ためらう、躊躇する",[["hesitate","決めかねてためらう"]]]],near:[["stop","動きを止める"],["wait","行動せず待つ"]],rel:"道で足を止める瞬間が pause、その場所に残るのが stay。進んでよいか迷って足が止まるときは hesitate。",bg:"「休らふ」と書く。足を止める場面なら「立ち止まる」、決心がつかず動けないなら「ためらう」。"},
+{n:183,w:"しる",m:[["（土地を）領有する、（国を）治める",[["own","土地を所有する"],["rule","国を治める"]]]],near:[["manage","運営・管理する"],["control","支配する"]],rel:"own the land は土地を所有すること。rule the land はその地を統治すること。所有者と統治者は別の場合もある。",bg:"「領る」とも書く。領地を支配することを指す歴史用語「知行（ちぎょう）」にも、この意味が残る。"},
+{n:184,w:"うちいづ",m:[["口に出して言う",[["say","言葉を口にする"]]]],near:[["mention","話の中で触れる"],["express","思いを表現する"]],bg:"「うち」は接頭語。「出づ」は内から外への動き。胸の内にあった思いを言葉にして外に出す。"},
+{n:185,w:"やつす",m:[["地味な格好にする、目立たない姿にする",[["plain","服装が地味な"]]]],near:[["simple","飾りの少ない"],["ordinary","ごく普通の"]],rel:"plain は飾りの少なさ、simple は作りの簡素さ、ordinary は普通らしさ。plain と explain（177番）はラテン語 planus「平らな」が共通。",bg:"身分が分からないよう、あえて身なりを粗末にする場面で使う。「身をやつす」にも残る意味。"},
+{n:191,w:"もてなす",m:[["振る舞う",[["behave","自分がどう振る舞うか"]]],["取り扱う（取り計らう）",[["handle","物事を処理する"]]],["もてはやす（大切に扱う）",[["praise","ほめる"],["value","重んじる"]]]],near:[["act","行動する"],["treat","人に接する"]],rel:"自分の振る舞いには behave、物事の扱いには handle を使う。人のよさを認めて大切にするのが value、言葉でたたえるのが praise。",bg:"「なす（する）」に接頭語「もて」が付いた語。自分の身をどう処するか、物事や他人をどう扱うかで訳が変わる。"},
+{n:192,w:"きょうず",m:[["おもしろがる",[["enjoy","楽しさを感じる"]]]],near:[["like","好む"],["appreciate","よさがわかる"]],rel:"enjoy と joy（喜び）はラテン語の gaudere（喜ぶ）に由来する。enjoy a story は「物語を楽しむ」。",bg:"「興」は心を引かれるおもしろみ。『徒然草』第137段の「興ずるさま」は、花や月の趣を楽しむ様子。"},
+{n:193,w:"あるじす",m:[["客にごちそうする（客をもてなす）",[["treat","ごちそうする"],["entertain","客をもてなす"]]]],near:[["welcome","歓迎する"],["serve","食事などを出す"]],rel:"treat a guest well は「客を大切に扱う」、treat a guest to dinner は「客に夕食をごちそうする」。食事や会話でもてなすなら entertain guests。",bg:"「あるじ」は家の主人を指すほか、客に出すごちそうも表した。「あるじ（饗）」に「す（する）」が付いて「饗す」となる。"},
+{n:194,w:"およすぐ",s:"およすく",note:"推定見出し（原本は「かたらふ」。二つの解答から推定）",m:[["成長する（大人になる）",[["grow","育つ"]]],["大人びる（ませる）",[["mature","大人びた"]]]],near:[["develop","能力などが発達する"],["age","年を取る"]],rel:"grow up は「大人になる」。年齢のわりに考え方や態度が大人びているなら、She is mature for her age. と言える。",bg:"『源氏物語』では、若君が育っていく場面にも、早くから大人のように振る舞う場面にも使われる。年齢と振る舞いのどちらに注目するかで訳し分ける。"},
+{n:195,w:"ときめく",m:[["寵愛を受ける（時流に乗って栄える）",[["be favored","特別に目をかけられる"],["rise","出世する"]]]],near:[["love","愛する"],["prefer","ほかより好む"]],rel:"be favored by the emperor は「帝に目をかけられる」。身分が上がることは rise で表す。favor と favorite（お気に入り）はラテン語の favor（好意）に由来する。",bg:"「時めく」は、時流に乗って栄えること。宮中では帝の引き立てが栄華につながるため、『源氏物語』冒頭では「帝の寵愛を受ける」と訳す。"}
+];
+
+const $=s=>document.querySelector(s), NUM="①②③④⑤";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+W.forEach(w=>{w.r=R.findIndex(r=>w.n>=r[0]&&w.n<=r[1]);w.E=new Set(w.m.flatMap(m=>m[1].map(e=>e[0])))});
+
+/* 記録（このブラウザ内だけ） */
+const KEY="kobun-hook-v1";
+let S={p:{},g:"all",size:5,qt:"mix"};
+try{const t=JSON.parse(localStorage.getItem(KEY)||"null");if(t&&t.p)S=Object.assign(S,t)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const box=w=>S.p[w.n]?S.p[w.n].b:-1;
+const setBox=(w,b)=>{S.p[w.n]={b:Math.max(0,Math.min(3,b)),t:Date.now()};save()};
+const pool=()=>S.g==="all"?W:W.filter(w=>w.r===+S.g);
+const label=w=>esc(w.w)+(w.s?`<small>〔${esc(w.s)}〕</small>`:"");
+
+/* 苦手 → 未学習（番号順） → あやしい → 覚えた（古い順） */
+function pick(n){
+  const rank=w=>{const b=box(w);return b===0?0:b<0?1:b+1};
+  return shuffle(pool()).sort((a,b)=>rank(a)-rank(b)||(box(a)<0?a.n-b.n:S.p[a.n].t-S.p[b.n].t)).slice(0,n);
+}
+function conf(a,b){
+  if(a.n===b.n)return true;
+  for(const e of a.E)if(b.E.has(e))return true;
+  return CG.some(g=>g.includes(a.n)&&g.includes(b.n));
+}
+function distract(t){
+  const out=[],add=l=>{for(const x of shuffle(l)){if(out.length>=3)break;if(!conf(x,t)&&!out.some(o=>conf(o,x)))out.push(x)}};
+  add(W.filter(x=>x.r===t.r));add(W);return out;
+}
+
+function detail(w){
+  const many=w.m.length>1;
+  let h='<div class="det"><ul class="ms">'+w.m.map((m,i)=>`<li><span>${many?NUM[i]:""}</span><span class="j">${esc(m[0])}</span><span class="e">${m[1].map(e=>`${esc(e[0])}<small>〈${esc(e[1])}〉</small>`).join(" ／ ")}</span></li>`).join("")+"</ul>";
+  h+=`<p class="blk"><b>近い2語</b><span class="near">${w.near.map(e=>`${esc(e[0])}<small>〈${esc(e[1])}〉</small>`).join(" ／ ")}</span></p>`;
+  if(w.rel)h+=`<p class="blk"><b>英語の関係</b>${esc(w.rel)}</p>`;
+  h+=`<p class="blk"><b>語の背景</b>${esc(w.bg)}</p>`;
+  if(w.note)h+=`<p class="blk" style="color:var(--muted)">${esc(w.note)}</p>`;
+  return h+"</div>";
+}
+const rangeName=w=>R[w.r][0]+"–"+R[w.r][1];
+const dots=(n,i)=>'<div class="dots" aria-hidden="true">'+Array.from({length:n},(_,k)=>`<i class="${k<i?"d":k===i?"c":""}"></i>`).join("")+"</div>";
+const headCls=w=>"head"+(w.w.length>7?" sm":"");
+
+/* ホーム */
+function renderHome(){
+  const cnt=l=>({ok:l.filter(w=>box(w)>=2).length,mid:l.filter(w=>box(w)>=0&&box(w)<2).length,all:l.length});
+  const c=cnt(W);
+  $("#h-ok").textContent=c.ok;$("#h-all").textContent=c.all;
+  $("#h-bar").innerHTML=`<i class="b-ok" style="width:${c.ok/c.all*100}%"></i><i class="b-mid" style="width:${c.mid/c.all*100}%"></i>`;
+  $("#h-legend").innerHTML=`<span>覚えた <b>${c.ok}</b></span><span>練習中 <b>${c.mid}</b></span><span>まだ見ていない <b>${c.all-c.ok-c.mid}</b></span>`;
+  $("#h-ranges").innerHTML=`<button type="button" class="chip" data-g="all" aria-pressed="${S.g==="all"}">すべて</button>`+R.map((r,i)=>{const k=cnt(W.filter(w=>w.r===i));return `<button type="button" class="chip" data-g="${i}" aria-pressed="${String(S.g)===String(i)}">${r[0]}–${r[1]}<span class="done">${k.ok}/${k.all}</span></button>`}).join("");
+  document.querySelectorAll("#h-size .chip").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.size===S.size));
+}
+
+/* カード */
+let C=null;
+function startCards(){const q=pick(S.size);C={q,i:0,open:false,hint:false,total:q.length,ok:0,again:new Set()};renderCard()}
+function renderCard(){
+  const st=$("#card-stage");
+  if(!C)return startCards();
+  if(C.i>=C.q.length){
+    st.innerHTML=`<div class="end"><h2>${C.total}語おわり</h2><p>覚えた ${C.ok} ／ もう一度出した語 ${C.again.size}</p></div><div class="row"><button type="button" class="go" data-act="more">次の${S.size}語へ</button><button type="button" class="go alt" data-act="toquiz">この範囲をクイズで確かめる</button></div>`;
+    return;
+  }
+  const w=C.q[C.i];
+  let h=dots(C.q.length,C.i)+`<div class="meta"><span>${w.n}</span><span>範囲 ${rangeName(w)}</span></div><p class="${headCls(w)}">${esc(w.w)}</p>`;
+  if(w.s)h+=`<p class="sub">${esc(w.s)}</p>`;
+  if(!C.open){
+    if(w.note)h+=`<p class="sub">${esc(w.note)}</p>`;
+    h+=C.hint?`<p class="hint ao">${[...w.E].map(esc).join(" ／ ")}</p>`:"";
+    h+=`<div class="row">${C.hint?"":'<button type="button" class="go alt" data-act="hint">英語ヒント</button>'}<button type="button" class="go" data-act="open">答えを見る</button></div>`;
+  }else{
+    h+=detail(w)+`<div class="rate"><button type="button" class="r0" data-rate="0">まだ</button><button type="button" data-rate="1">あやしい</button><button type="button" class="r2" data-rate="2">覚えた</button></div>`;
+  }
+  st.innerHTML=h;
+}
+function rateCard(r){
+  const w=C.q[C.i];
+  if(r===0){setBox(w,0);if(!C.again.has(w.n)){C.again.add(w.n);C.q.push(w)}}
+  else if(r===1)setBox(w,1);
+  else{setBox(w,Math.max(2,box(w)+1));C.ok++}
+  C.i++;C.open=false;C.hint=false;renderCard();
+}
+
+/* クイズ */
+let Q=null;
+function makeQ(w){
+  let types=S.qt==="mix"?["jm","ek","mk"]:[S.qt];
+  if(w.nk)types=types.filter(t=>t!=="mk");
+  const type=types.length?types[Math.floor(Math.random()*types.length)]:"jm";
+  const ds=distract(w),mi=Math.floor(Math.random()*w.m.length);
+  const opt=(x,right)=>({w:x,right,html:type==="jm"?esc(x.m[right?mi:Math.floor(Math.random()*x.m.length)][0]):label(x)});
+  return {w,type,mi,opts:shuffle([opt(w,true),...ds.map(d=>opt(d,false))]),chosen:-1};
+}
+function startQuiz(){const ws=pick(S.size);Q={qs:ws.map(makeQ),i:0,ok:0,miss:[]};renderQuiz()}
+function renderQuiz(){
+  document.querySelectorAll("#q-types .chip").forEach(b=>b.setAttribute("aria-pressed",b.dataset.qt===S.qt));
+  const st=$("#quiz-stage");
+  if(!Q)return startQuiz();
+  if(Q.i>=Q.qs.length){
+    st.innerHTML=`<div class="end"><h2>${Q.ok} ／ ${Q.qs.length} 問正解</h2>${Q.miss.length?`<p>もう一度見たい語：${Q.miss.map(w=>esc(w.w)).join("、")}</p>`:"<p>全問正解。</p>"}</div><div class="row"><button type="button" class="go" data-act="more">次の${S.size}問へ</button><button type="button" class="go alt" data-act="tocards">カードで復習する</button></div>`;
+    return;
+  }
+  const q=Q.qs[Q.i],w=q.w,done=q.chosen>=0;
+  let h=dots(Q.qs.length,Q.i);
+  if(q.type==="jm")h+=`<p class="q">この古語の意味を1つ選ぶ</p><p class="${headCls(w)}">${esc(w.w)}</p>${w.s?`<p class="sub">${esc(w.s)}</p>`:""}`;
+  else if(q.type==="ek")h+=`<p class="q">この英単語に一番近い古語は？</p><p class="qen">${w.m.map(m=>m[1].map(e=>esc(e[0])).join(" / ")).filter((x,i,a)=>a.indexOf(x)===i).join("　・　")}</p>`;
+  else h+=`<p class="q">この意味をもつ古語は？</p><p class="qja">${w.m.map((m,i)=>(w.m.length>1?NUM[i]:"")+esc(m[0])).join("<br>")}</p>`;
+  h+=`<div class="opts${q.type==="jm"?"":" kw"}">`+q.opts.map((o,i)=>`<button type="button" data-opt="${i}" ${done?"disabled":""} class="${done&&o.right?"right":done&&i===q.chosen?"wrong":""}"><span class="k">${i+1}</span><span>${o.html}</span></button>`).join("")+"</div>";
+  if(done){
+    const o=q.opts[q.chosen];
+    h+=o.right?'<p class="verdict y">正解</p>':`<p class="verdict n">ちがう。${q.type==="jm"?`選んだのは「${esc(o.w.w)}」の意味。`:`「${esc(o.w.w)}」は ${[...o.w.E].map(esc).join(" / ")}。`}</p>`;
+    h+=`<p class="${headCls(w)}" style="font-size:26px;margin:0">${label(w)}</p>`+detail(w)+`<div class="row"><button type="button" class="go" data-act="next">次へ</button></div>`;
+  }
+  st.innerHTML=h;
+  if(done){const b=st.querySelector('[data-act="next"]');if(b)b.focus({preventScroll:true})}
+}
+function answer(i){
+  const q=Q.qs[Q.i];if(!q||q.chosen>=0||!q.opts[i])return;
+  q.chosen=i;const b=box(q.w);
+  if(q.opts[i].right){Q.ok++;setBox(q.w,Math.max(0,b)+1)}else{Q.miss.push(q.w);setBox(q.w,b>=2?1:0)}
+  renderQuiz();
+}
+
+/* 一覧 */
+function renderList(){
+  const k=$("#l-q").value.trim().toLowerCase();
+  const l=W.filter(w=>!k||(w.w+" "+w.m.map(m=>m[0]+" "+m[1].map(e=>e[0]).join(" ")).join(" ")+" "+w.near.map(e=>e[0]).join(" ")).toLowerCase().includes(k));
+  $("#l-list").innerHTML=l.length?l.map(w=>{const b=box(w),s=b>=2?["s2","覚えた"]:b>=0?["s1","練習中"]:["","未"];
+    return `<details><summary><span class="n">${w.n}</span><span class="w">${label(w)}</span><span class="g">${esc(w.m.map(m=>m[0]).join("／"))}</span><span class="st ${s[0]}">${s[1]}</span></summary>${detail(w)}</details>`}).join(""):'<p class="lab">見つかりません。ひらがな・訳・英単語のどれかで試してください。</p>';
+}
+
+/* 画面切り替え */
+const VIEWS=["home","cards","quiz","list"];
+let view="home";
+function show(v){
+  view=VIEWS.includes(v)?v:"home";
+  VIEWS.forEach(x=>$("#v-"+x).hidden=x!==view);
+  document.querySelectorAll("nav button").forEach(b=>b.dataset.go===view?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  if(view==="home")renderHome();if(view==="cards")renderCard();if(view==="quiz")renderQuiz();if(view==="list")renderList();
+}
+function go(v){try{location.hash=v==="home"?"":v}catch(e){}show(v)}
+window.addEventListener("hashchange",()=>{const v=location.hash.slice(1)||"home";if(v!==view)show(v)});
+
+let resetArmed=false;
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  const d=b.dataset;
+  if(d.go)go(d.go);
+  else if(d.g!==undefined){S.g=d.g;save();C=Q=null;renderHome()}
+  else if(d.size){S.size=+d.size;save();C=Q=null;renderHome()}
+  else if(d.start){if(d.start==="cards")C=null;else Q=null;go(d.start)}
+  else if(d.qt){S.qt=d.qt;save();Q=null;renderQuiz()}
+  else if(d.rate)rateCard(+d.rate);
+  else if(d.opt)answer(+d.opt);
+  else if(d.act==="hint"){C.hint=true;renderCard()}
+  else if(d.act==="open"){C.open=true;renderCard()}
+  else if(d.act==="next"){Q.i++;renderQuiz();window.scrollTo(0,0)}
+  else if(d.act==="more"){if(view==="cards")startCards();else startQuiz()}
+  else if(d.act==="toquiz"){Q=null;go("quiz")}
+  else if(d.act==="tocards"){C=null;go("cards")}
+  else if(b.id==="h-reset"){
+    if(!resetArmed){resetArmed=true;b.textContent="本当に消す（もう一度押す）";setTimeout(()=>{resetArmed=false;b.textContent="記録を消す"},4000)}
+    else{S.p={};save();C=Q=null;resetArmed=false;b.textContent="記録を消す";renderHome()}
+  }
+});
+$("#l-q").addEventListener("input",renderList);
+document.addEventListener("keydown",ev=>{
+  if(ev.target.tagName==="INPUT"||ev.metaKey||ev.ctrlKey||ev.altKey)return;
+  const k=ev.key;
+  if(view==="cards"&&C&&C.i<C.q.length){
+    if(!C.open&&(k===" "||k==="Enter")){ev.preventDefault();C.open=true;renderCard()}
+    else if(!C.open&&k.toLowerCase()==="h"){C.hint=true;renderCard()}
+    else if(C.open&&"123".includes(k))rateCard(+k-1);
+  }else if(view==="quiz"&&Q&&Q.i<Q.qs.length){
+    if("1234".includes(k))answer(+k-1);
+  }
+});
+show(location.hash.slice(1)||"home");
+</script>
+</body>
+</html>
